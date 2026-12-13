@@ -1,0 +1,6 @@
+model,dataset,accuracy,precision,recall,f1_score,data_note
+Logistic Regression,Customer Churn,0.82,0.79,0.75,0.77,Illustrative example
+Random Forest,Customer Churn,0.89,0.87,0.84,0.85,Illustrative example
+Decision Tree,Customer Churn,0.84,0.81,0.8,0.8,Illustrative example
+Support Vector Machine,Customer Churn,0.86,0.83,0.82,0.82,Illustrative example
+K-Nearest Neighbors,Customer Churn,0.8,0.78,0.73,0.75,Illustrative example

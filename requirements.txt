@@ -1,0 +1,61 @@
+
+# ==============================
+# Core LangChain & LangGraph
+# ==============================
+langgraph
+langchain
+langchain-core
+langchain-google-genai
+langchain-community
+
+# ==============================
+# LLM & Structured Outputs
+# ==============================
+google-genai
+pydantic
+
+# ==============================
+# RAG & Vector Database
+# ==============================
+langchain-chroma
+chromadb
+sentence-transformers
+
+# ==============================
+# Web Research
+# ==============================
+tavily-python
+httpx
+beautifulsoup4
+
+# ==============================
+# Document Processing
+# ==============================
+pypdf
+pymupdf
+python-docx
+unstructured
+
+# ==============================
+# Frontend
+# ==============================
+streamlit
+streamlit-extras
+
+# ==============================
+# Environment & Utilities
+# ==============================
+python-dotenv
+tenacity
+tiktoken
+
+# ==============================
+# Monitoring & Evaluation
+# ==============================
+langsmith
+
+# ==============================
+# Data Handling
+# ==============================
+pandas
+numpy

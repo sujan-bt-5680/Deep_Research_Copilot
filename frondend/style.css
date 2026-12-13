@@ -1,0 +1,516 @@
+
+/* =========================================
+   1. GLOBAL STYLING
+========================================= */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: #0b1120;
+    color: #e5e7eb;
+    min-height: 100vh;
+}
+
+
+/* =========================================
+   2. MAIN APPLICATION LAYOUT
+========================================= */
+
+.app-container {
+    display: flex;
+    min-height: 100vh;
+}
+
+
+/* =========================================
+   3. SIDEBAR
+========================================= */
+
+.sidebar {
+    width: 260px;
+    background: #111827;
+    border-right: 1px solid #263244;
+
+    padding: 25px 20px;
+
+    display: flex;
+    flex-direction: column;
+}
+
+.logo h2 {
+    font-size: 20px;
+    color: #a78bfa;
+    margin-bottom: 35px;
+}
+
+
+/* New Research Button */
+
+#newResearchBtn {
+    background: #7c3aed;
+    color: white;
+
+    border: none;
+    border-radius: 9px;
+
+    padding: 12px;
+
+    font-size: 14px;
+    font-weight: 600;
+
+    cursor: pointer;
+
+    transition: 0.3s;
+}
+
+#newResearchBtn:hover {
+    background: #6d28d9;
+    transform: translateY(-2px);
+}
+
+
+/* Sidebar History */
+
+.sidebar-section {
+    margin-top: 40px;
+}
+
+.sidebar-section h3 {
+    font-size: 13px;
+    color: #9ca3af;
+
+    margin-bottom: 15px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.sidebar-section ul {
+    list-style: none;
+}
+
+.sidebar-section li {
+    color: #9ca3af;
+    font-size: 13px;
+    padding: 10px;
+    border-radius: 7px;
+}
+
+
+/* Sidebar Footer */
+
+.sidebar-footer {
+    margin-top: auto;
+
+    border-top: 1px solid #263244;
+
+    padding-top: 20px;
+
+    font-size: 12px;
+    color: #9ca3af;
+}
+
+.sidebar-footer span {
+    color: #a78bfa;
+}
+
+
+/* =========================================
+   4. MAIN CONTENT
+========================================= */
+
+.main-content {
+    flex: 1;
+
+    padding: 40px;
+
+    max-width: 1500px;
+    margin: 0 auto;
+}
+
+
+/* =========================================
+   5. HEADER
+========================================= */
+
+.header {
+    margin-bottom: 60px;
+}
+
+.header h1 {
+    font-size: 30px;
+    font-weight: 700;
+
+    color: #f9fafb;
+
+    margin-bottom: 10px;
+}
+
+.header p {
+    color: #9ca3af;
+    font-size: 15px;
+}
+
+
+/* =========================================
+   6. RESEARCH INPUT SECTION
+========================================= */
+
+.research-section {
+    max-width: 850px;
+    margin: 0 auto;
+}
+
+.research-section h2 {
+    font-size: 24px;
+    margin-bottom: 10px;
+    text-align: center;
+}
+
+.research-section p {
+    color: #9ca3af;
+    text-align: center;
+    margin-bottom: 30px;
+}
+
+
+/* Input Container */
+
+.research-input {
+    background: #151f32;
+
+    border: 1px solid #334155;
+    border-radius: 15px;
+
+    padding: 20px;
+
+    transition: 0.3s;
+}
+
+.research-input:focus-within {
+    border-color: #8b5cf6;
+    box-shadow: 0 0 15px rgba(139, 92, 246, 0.12);
+}
+
+
+/* Research Textarea */
+
+.research-input textarea {
+    width: 100%;
+    height: 140px;
+
+    background: transparent;
+
+    border: none;
+    outline: none;
+
+    resize: vertical;
+
+    color: #f9fafb;
+
+    font-size: 15px;
+    font-family: inherit;
+
+    line-height: 1.6;
+}
+
+.research-input textarea::placeholder {
+    color: #64748b;
+}
+
+
+/* Start Research Button */
+
+#startResearchBtn {
+    display: block;
+    margin-left: auto;
+
+    background: linear-gradient(
+        135deg,
+        #7c3aed,
+        #4f46e5
+    );
+
+    color: white;
+
+    border: none;
+    border-radius: 9px;
+
+    padding: 12px 22px;
+
+    font-size: 14px;
+    font-weight: 600;
+
+    cursor: pointer;
+
+    transition: 0.3s;
+}
+
+#startResearchBtn:hover {
+    transform: translateY(-2px);
+
+    box-shadow: 0 5px 20px rgba(124, 58, 237, 0.3);
+}
+
+
+/* =========================================
+   7. COMMON SECTION STYLING
+========================================= */
+
+.research-status,
+.human-review,
+.final-report {
+
+    max-width: 950px;
+
+    margin: 40px auto;
+
+    background: #151f32;
+
+    border: 1px solid #334155;
+    border-radius: 14px;
+
+    padding: 25px;
+}
+
+.research-status h2,
+.human-review h2,
+.final-report h2 {
+    font-size: 21px;
+    margin-bottom: 20px;
+}
+
+
+/* =========================================
+   8. RESEARCH STATUS
+========================================= */
+
+.status-item {
+    display: flex;
+    justify-content: space-between;
+
+    color: #9ca3af;
+
+    margin-bottom: 15px;
+}
+
+#statusText {
+    color: #a78bfa;
+    font-weight: 600;
+}
+
+
+/* Progress Bar */
+
+.progress-container {
+    width: 100%;
+    height: 8px;
+
+    background: #263244;
+
+    border-radius: 20px;
+    overflow: hidden;
+
+    margin-bottom: 15px;
+}
+
+#progressBar {
+    width: 0%;
+    height: 100%;
+
+    background: linear-gradient(
+        90deg,
+        #7c3aed,
+        #3b82f6
+    );
+
+    border-radius: 20px;
+
+    transition: width 0.5s ease;
+}
+
+#statusMessage {
+    color: #9ca3af;
+    font-size: 13px;
+}
+
+
+/* =========================================
+   9. HUMAN REVIEW
+========================================= */
+
+.human-review p {
+    color: #9ca3af;
+    margin-bottom: 20px;
+}
+
+.human-review label {
+    display: block;
+    margin: 20px 0 10px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.human-review textarea {
+    width: 100%;
+    min-height: 110px;
+
+    background: #0b1120;
+
+    border: 1px solid #334155;
+    border-radius: 9px;
+
+    padding: 15px;
+
+    color: white;
+
+    outline: none;
+    resize: vertical;
+
+    font-family: inherit;
+    font-size: 14px;
+}
+
+.human-review textarea:focus {
+    border-color: #8b5cf6;
+}
+
+
+/* Review Buttons */
+
+.review-buttons {
+    display: flex;
+    gap: 15px;
+
+    margin-top: 20px;
+}
+
+.review-buttons button {
+    padding: 12px 20px;
+
+    border: none;
+    border-radius: 8px;
+
+    color: white;
+
+    font-weight: 600;
+    cursor: pointer;
+
+    transition: 0.3s;
+}
+
+#approveBtn {
+    background: #059669;
+}
+
+#approveBtn:hover {
+    background: #047857;
+}
+
+#rejectBtn {
+    background: #dc2626;
+}
+
+#rejectBtn:hover {
+    background: #b91c1c;
+}
+
+
+/* =========================================
+   10. FINAL REPORT
+========================================= */
+
+.report-content {
+    background: #0b1120;
+
+    border: 1px solid #263244;
+    border-radius: 10px;
+
+    padding: 25px;
+
+    color: #d1d5db;
+
+    line-height: 1.8;
+
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+
+    margin-bottom: 20px;
+}
+
+#downloadReportBtn {
+    background: #4f46e5;
+
+    color: white;
+
+    border: none;
+    border-radius: 8px;
+
+    padding: 12px 20px;
+
+    cursor: pointer;
+    font-weight: 600;
+}
+
+#downloadReportBtn:hover {
+    background: #4338ca;
+}
+
+
+/* =========================================
+   11. HIDDEN ELEMENTS
+========================================= */
+
+.hidden {
+    display: none !important;
+}
+
+
+/* =========================================
+   12. RESPONSIVE DESIGN
+========================================= */
+
+@media (max-width: 768px) {
+
+    .app-container {
+        flex-direction: column;
+    }
+
+    .sidebar {
+        width: 100%;
+        padding: 18px;
+    }
+
+    .logo h2 {
+        margin-bottom: 20px;
+    }
+
+    .sidebar-section {
+        display: none;
+    }
+
+    .main-content {
+        padding: 25px 15px;
+    }
+
+    .header {
+        margin-bottom: 40px;
+    }
+
+    .header h1 {
+        font-size: 24px;
+    }
+
+    .research-section h2 {
+        font-size: 20px;
+    }
+
+    .review-buttons {
+        flex-direction: column;
+    }
+
+}
