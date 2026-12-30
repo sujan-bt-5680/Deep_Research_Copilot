@@ -4,6 +4,8 @@ import os
 
 from pydantic import BaseModel, Field
 from langchain_groq import ChatGroq
+from langchain_core.messages import AIMessage
+
 from Nodes.state import ResearchState
 
 
@@ -156,7 +158,7 @@ def evidence_grader_node(state: ResearchState) -> dict:
     evidence = state.get("evidence", [])
 
     # ----------------------------------
-    # PREPARE COMPACT EVIDENCE
+    # STEP 1: PREPARE COMPACT EVIDENCE
     # ----------------------------------
 
     compact_evidence = prepare_evidence_for_grading(
@@ -189,7 +191,7 @@ def evidence_grader_node(state: ResearchState) -> dict:
     print("Compact evidence size:", len(evidence_text))
 
     # ----------------------------------
-    # CREATE GRADING PROMPT
+    # STEP 2: CREATE GRADING PROMPT
     # ----------------------------------
 
     prompt = f"""
@@ -277,7 +279,7 @@ Return your evaluation using the required structured schema.
 """
 
     # ----------------------------------
-    # INVOKE GRADER
+    # STEP 3: INVOKE GRADER
     # ----------------------------------
 
     response = grader_llm.invoke(prompt)
@@ -293,7 +295,33 @@ Return your evaluation using the required structured schema.
     print("Evidence gaps:", response.evidence_gaps)
 
     # ----------------------------------
-    # RETURN LANGGRAPH STATE UPDATE
+    # STEP 4: CREATE MESSAGE
+    # ----------------------------------
+
+    gaps_text = "\n".join(
+        f"- {gap}"
+        for gap in response.evidence_gaps
+    )
+
+    if not gaps_text:
+        gaps_text = "No major evidence gaps identified."
+
+    message = AIMessage(
+        content=(
+            "Evidence Evaluation Completed.\n\n"
+
+            f"Evidence Score: {response.evidence_score}/100\n"
+
+            f"Research Sufficient: {response.research_sufficient}\n\n"
+
+            f"Feedback:\n{response.feedback}\n\n"
+
+            f"Evidence Gaps:\n{gaps_text}"
+        )
+    )
+
+    # ----------------------------------
+    # STEP 5: RETURN UPDATED STATE
     # ----------------------------------
 
     return {
@@ -304,6 +332,10 @@ Return your evaluation using the required structured schema.
 
         "evidence_feedback": response.feedback,
 
-        "evidence_gaps": response.evidence_gaps
+        "evidence_gaps": response.evidence_gaps,
+
+        "messages": [
+            message
+        ]
 
     }

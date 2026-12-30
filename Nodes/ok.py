@@ -8,6 +8,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from Nodes.state import ResearchState
 
 # Node imports
+from langgraph.store.postgres import PostgresStore
 from Nodes.direct_ans_node import direct_answer_node
 from Nodes.query_node import initialize_query
 from Nodes.query_router import query_router_node, route_query
@@ -24,27 +25,30 @@ from Nodes.citation_auditor import citation_auditor_node
 from Nodes.hitl import human_review
 
 # Router imports
+from Nodes.remember import remember_node
 from Nodes.research_router import research_router
 from Nodes.quality_router import quality_router
 from Nodes.citation_router import citation_router
 from Nodes.approved_router import approval_router
+from Nodes.chat import chats
 
 
 # =====================================
 # NODE EXECUTION TIME TRACKER
 # =====================================
 
+
 def track_node(node_name, node_function):
 
     @wraps(node_function)
-    def wrapper(state):
+    def wrapper(*args, **kwargs):
 
         print(f"\n[STARTED] {node_name}", flush=True)
 
         start = time.perf_counter()
 
         try:
-            result = node_function(state)
+            result = node_function(*args, **kwargs)
             return result
 
         finally:
@@ -62,8 +66,8 @@ def track_node(node_name, node_function):
 # BUILD LANGGRAPH WORKFLOW
 # =====================================
 
-def build_graph():
-
+def build_graph(checkpointer=None,store=None):
+    
     builder = StateGraph(ResearchState)
 
 
@@ -75,7 +79,11 @@ def build_graph():
         "initialize_query",
         track_node("initialize_query", initialize_query)
     )
-
+    builder.add_node(
+        "chats",
+        track_node("chats",chats)
+    )
+    
     builder.add_node(
         "query_router_node",
         track_node("query_router_node", query_router_node)
@@ -124,6 +132,12 @@ def build_graph():
     builder.add_node(
         "human_review",
         track_node("human_review", human_review)
+
+    )
+    builder.add_node(
+        "remember_node",
+        track_node("remember_node",remember_node)
+
     )
 
 
@@ -135,14 +149,17 @@ def build_graph():
         START,
         "initialize_query"
     )
-
+    builder.add_edge(
+        "initialize_query",
+        "chats"
+    )
 
     # =====================================
     # 3. QUERY CLASSIFICATION
     # =====================================
 
     builder.add_edge(
-        "initialize_query",
+        "chats",
         "query_router_node"
     )
 
@@ -162,7 +179,7 @@ def build_graph():
 
     builder.add_edge(
         "direct_answer_node",
-        END
+         "remember_node"
     )
 
 
@@ -244,20 +261,35 @@ def build_graph():
         "human_review",
         approval_router,
         {
-            "end": END,
+            "remember_node": "remember_node",
             "coordinator": "coordinator"
         }
     )
+
+    builder.add_edge("remember_node",END)
 
 
     # =====================================
     # 11. CHECKPOINTING
     # =====================================
-
-    memory = MemorySaver()
-
     graph = builder.compile(
-        checkpointer=memory
-    )
-
+            checkpointer=checkpointer,
+            store=store
+        
+        )
+    
     return graph
+
+
+    
+# Outside build_graph()
+if __name__ == "__main__":
+
+    graph = build_graph()
+
+    png_data = graph.get_graph().draw_mermaid_png()
+
+    with open("deep_research_graph.png", "wb") as f:
+        f.write(png_data)
+
+    print("Graph generated successfully!")

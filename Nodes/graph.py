@@ -2,7 +2,7 @@ from Nodes.ok import build_graph
 graph = build_graph()
 if __name__ == "__main__":
 
-    question = "What is Agentic AI?"
+    question = "hello what up man?"
 
     initial_state = {
         "question": question,
@@ -26,4 +26,8 @@ if __name__ == "__main__":
         recursion_limit=50
     )
 
-    print(result)
+
+    print(result["messages"])
+    print(result["messages"][0])
+    print(result["messages"][0].content)
+    print(result["messages"][-1].content)

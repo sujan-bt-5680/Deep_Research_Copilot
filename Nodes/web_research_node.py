@@ -7,11 +7,13 @@ from tavily import TavilyClient
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field, ConfigDict
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_core.messages import AIMessage
 
 from Nodes.state import ResearchState
 
 
 load_dotenv()
+
 
 # ==========================================
 # 1. INITIALIZE CLIENTS
@@ -140,14 +142,25 @@ def web_research(state: ResearchState):
 
         if not results:
 
+            research = "No relevant web search results found."
+
             return {
                 "web_results": [{
                     "task": task,
-                    "research": "No relevant web search results found.",
+                    "research": research,
                     "sources": [],
                     "source_evidence": [],
                     "error": None
-                }]
+                }],
+
+                "messages": [
+                    AIMessage(
+                        content=(
+                            f"Web research completed, but no results "
+                            f"were found for the task:\n{task}"
+                        )
+                    )
+                ]
             }
 
         # ----------------------------------
@@ -186,8 +199,6 @@ def web_research(state: ResearchState):
         # STEP 3: PREPARE LLM INPUT
         # ----------------------------------
 
-        # Keep full content in source_records.
-        # Send only a limited amount to Gemini.
         formatted_results = []
 
         for source in source_records:
@@ -311,7 +322,21 @@ Return the claims using the required structured output.
         )
 
         # ----------------------------------
-        # STEP 8: RETURN RESULTS
+        # STEP 8: CREATE MESSAGE
+        # ----------------------------------
+
+        message = AIMessage(
+            content=(
+                f"Web research completed successfully.\n\n"
+                f"Task: {task}\n\n"
+                f"Research findings:\n{research}\n\n"
+                f"Sources collected: {len(source_records)}\n"
+                f"Evidence mappings: {len(source_evidence)}"
+            )
+        )
+
+        # ----------------------------------
+        # STEP 9: RETURN RESULTS
         # ----------------------------------
 
         print("Web research completed!")
@@ -329,7 +354,9 @@ Return the claims using the required structured output.
                 "source_evidence": source_evidence,
 
                 "error": None
-            }]
+            }],
+
+            "messages": [message]
         }
 
     except Exception as e:
@@ -343,5 +370,15 @@ Return the claims using the required structured output.
                 "sources": [],
                 "source_evidence": [],
                 "error": str(e)
-            }]
+            }],
+
+            "messages": [
+                AIMessage(
+                    content=(
+                        f"Web research failed for the task:\n"
+                        f"{task}\n\n"
+                        f"Error: {str(e)}"
+                    )
+                )
+            ]
         }

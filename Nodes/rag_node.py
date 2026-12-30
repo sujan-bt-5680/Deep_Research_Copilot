@@ -1,17 +1,23 @@
 
 from rag.vectorstore import retrieve_documents
 from dotenv import load_dotenv
-from langchain_openrouter import ChatOpenRouter
-from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_groq import ChatGroq
+from langchain_core.messages import AIMessage
+
 import os
 import logging
 import time
 
-from langchain_core.exceptions import LangChainException
+from Nodes.state import ResearchState
+
 
 load_dotenv()
 
-# Configure logging
+
+# ==========================================
+# 1. CONFIGURE LOGGING
+# ==========================================
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(levelname)s - %(message)s"
@@ -20,9 +26,9 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-from langchain_groq import ChatGroq
-
-
+# ==========================================
+# 2. INITIALIZE LLM
+# ==========================================
 
 llm = ChatGroq(
     model="openai/gpt-oss-20b",
@@ -32,7 +38,11 @@ llm = ChatGroq(
 )
 
 
-def rag_research(state):
+# ==========================================
+# 3. RAG RESEARCH NODE
+# ==========================================
+
+def rag_research(state: ResearchState):
 
     print("\n========== RAG RESEARCH STARTED ==========")
 
@@ -41,6 +51,7 @@ def rag_research(state):
     # --------------------------------
 
     try:
+
         question = state["question"]
         task = state["task"]
 
@@ -57,7 +68,13 @@ def rag_research(state):
                 "research": f"Input validation failed: {str(e)}",
                 "sources": [],
                 "status": "failed"
-            }]
+            }],
+
+            "messages": [
+                AIMessage(
+                    content=f"RAG research input validation failed: {str(e)}"
+                )
+            ]
         }
 
     # --------------------------------
@@ -77,10 +94,22 @@ def rag_research(state):
             return {
                 "rag_results": [{
                     "task": task,
-                    "research": "No relevant information found in the knowledge base.",
+                    "research": (
+                        "No relevant information found "
+                        "in the knowledge base."
+                    ),
                     "sources": [],
                     "status": "no_results"
-                }]
+                }],
+
+                "messages": [
+                    AIMessage(
+                        content=(
+                            f"RAG research completed, but no relevant "
+                            f"documents were found for:\n{task}"
+                        )
+                    )
+                ]
             }
 
         print("Retrieved documents:", len(retrieved_docs))
@@ -95,7 +124,13 @@ def rag_research(state):
                 "research": f"Document retrieval failed: {str(e)}",
                 "sources": [],
                 "status": "failed"
-            }]
+            }],
+
+            "messages": [
+                AIMessage(
+                    content=f"RAG document retrieval failed: {str(e)}"
+                )
+            ]
         }
 
     # --------------------------------
@@ -125,7 +160,13 @@ def rag_research(state):
                 "research": f"Context extraction failed: {str(e)}",
                 "sources": [],
                 "status": "failed"
-            }]
+            }],
+
+            "messages": [
+                AIMessage(
+                    content=f"RAG context extraction failed: {str(e)}"
+                )
+            ]
         }
 
     # --------------------------------
@@ -134,18 +175,16 @@ def rag_research(state):
 
     try:
 
-         # STEP 3: Extract sources
-
         sources = [
-    {
-        "title": doc.metadata.get("title", ""),
-        "document": doc.metadata.get("source", ""),
-        "page": doc.metadata.get("page"),
-        "topic": doc.metadata.get("topic"),
-        "content": doc.page_content[:1500]
-    }
-    for doc in retrieved_docs
-]
+            {
+                "title": doc.metadata.get("title", ""),
+                "document": doc.metadata.get("source", ""),
+                "page": doc.metadata.get("page"),
+                "topic": doc.metadata.get("topic"),
+                "content": doc.page_content[:1500]
+            }
+            for doc in retrieved_docs
+        ]
 
     except Exception as e:
 
@@ -208,14 +247,14 @@ Provide a concise research report.
             if not isinstance(research, str) or not research.strip():
                 raise ValueError("LLM returned an empty response.")
 
-            print("\n[4] OpenRouter response received!")
+            print("\n[4] Groq response received!")
 
             break
 
         except Exception as e:
 
             logger.exception(
-                "OpenRouter attempt %s failed",
+                "Groq attempt %s failed",
                 attempt + 1
             )
 
@@ -224,10 +263,21 @@ Provide a concise research report.
                 return {
                     "rag_results": [{
                         "task": task,
-                        "research": f"LLM generation failed after 3 attempts: {str(e)}",
+                        "research": (
+                            f"LLM generation failed after 3 attempts: {str(e)}"
+                        ),
                         "sources": sources,
                         "status": "failed"
-                    }]
+                    }],
+
+                    "messages": [
+                        AIMessage(
+                            content=(
+                                f"RAG research failed after 3 attempts "
+                                f"for task: {task}\n\nError: {str(e)}"
+                            )
+                        )
+                    ]
                 }
 
             wait_time = 2 ** attempt
@@ -237,7 +287,20 @@ Provide a concise research report.
             time.sleep(wait_time)
 
     # --------------------------------
-    # STEP 6: Return results
+    # STEP 6: Create message
+    # --------------------------------
+
+    message = AIMessage(
+        content=(
+            f"RAG research completed successfully.\n\n"
+            f"Task: {task}\n\n"
+            f"Research findings:\n{research}\n\n"
+            f"Sources retrieved: {len(sources)}"
+        )
+    )
+
+    # --------------------------------
+    # STEP 7: Return results
     # --------------------------------
 
     print("\n========== GENERATED RESEARCH ==========")
@@ -249,5 +312,7 @@ Provide a concise research report.
             "research": research,
             "sources": sources,
             "status": "success"
-        }]
+        }],
+
+        "messages": [message]
     }

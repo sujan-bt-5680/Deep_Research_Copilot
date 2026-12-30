@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_core.messages import AIMessage
 from dotenv import load_dotenv
 
 from Nodes.state import ResearchState
@@ -131,6 +132,12 @@ Return both required fields:
         print(f"- Agent: {task.agent}")
         print(f"  Task: {task.task}")
 
+    # Convert the Pydantic response into LangGraph state updates
+    tasks_text = "\n".join(
+        f"- Agent: {task.agent}\n  Task: {task.task}"
+        for task in response.research_tasks
+    )
+
     return {
         "research_plan": response.research_plan,
 
@@ -141,5 +148,16 @@ Return both required fields:
 
         "retry_count": state.get("retry_count", 0) + (
             1 if state.get("research_plan") else 0
-        )
+        ),
+
+        "messages": [
+            AIMessage(
+                content=(
+                    f"Research Plan:\n"
+                    f"{chr(10).join(response.research_plan)}\n\n"
+                    f"Research Tasks:\n"
+                    f"{tasks_text}"
+                )
+            )
+        ]
     }

@@ -4,6 +4,7 @@ import logging
 
 from pydantic import BaseModel, Field, ConfigDict
 from langchain_groq import ChatGroq
+from langchain_core.messages import AIMessage
 
 
 logger = logging.getLogger(__name__)
@@ -12,8 +13,6 @@ logger = logging.getLogger(__name__)
 # ==========================================
 # 1. PYDANTIC OUTPUT SCHEMAS
 # ==========================================
-
-# Internal schema returned by the LLM.
 
 class SynthesisClaim(BaseModel):
 
@@ -38,8 +37,6 @@ class SynthesisDraft(BaseModel):
 
     claims: list[SynthesisClaim]
 
-
-# Final resolved source schema.
 
 class SourceReference(BaseModel):
 
@@ -143,9 +140,6 @@ def prepare_evidence_for_synthesis(evidence):
         for source_index, source in enumerate(
             item.get("source_evidence", [])
         ):
-
-            # Create a unique reference for every evidence record.
-            # This avoids collisions between S1 from different tasks.
 
             evidence_ref = (
                 f"E{item_index + 1}_{source_index + 1}"
@@ -314,8 +308,6 @@ Return structured output only.
 
             source = evidence_registry.get(evidence_ref)
 
-            # Reject references not supplied to the LLM.
-
             if source is None:
 
                 logger.warning(
@@ -349,7 +341,6 @@ Return structured output only.
 
                 "excerpt_verified": source.get(
                     "excerpt_verified", False
-
                 )
 
             })
@@ -453,7 +444,32 @@ Return structured output only.
             )
 
     # --------------------------------------
-    # STEP 10: RETURN LANGGRAPH STATE
+    # STEP 10: CREATE AI MESSAGE
+    # --------------------------------------
+
+    synthesis_message = AIMessage(
+
+        content=(
+            "Research Report Synthesis Completed.\n\n"
+
+            f"Report Title: {final_report.title}\n\n"
+
+            f"Executive Summary:\n"
+            f"{final_report.summary}\n\n"
+
+            "Final Research Report:\n\n"
+
+            f"{markdown_report}\n\n"
+
+            f"Total Research Claims: {len(final_report.claims)}\n"
+
+            f"Total Citation Sources: {len(citation_sources)}"
+        )
+
+    )
+
+    # --------------------------------------
+    # STEP 11: RETURN LANGGRAPH STATE
     # --------------------------------------
 
     print("\n========== SYNTHESIS COMPLETED ==========")
@@ -472,6 +488,10 @@ Return structured output only.
 
         "structured_report": final_report.model_dump(),
 
-        "citation_sources": citation_sources
+        "citation_sources": citation_sources,
+
+        "messages": [
+            synthesis_message
+        ]
 
     }

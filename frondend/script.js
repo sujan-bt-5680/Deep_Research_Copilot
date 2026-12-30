@@ -1,975 +1,947 @@
 
-// ==========================================
-// 1. CONFIGURATION
-// ==========================================
+const API = "http://127.0.0.1:8000";
 
-const API_URL = "http://127.0.0.1:8000";
+const $ = (id) => document.getElementById(id);
 
+const feed = $("feed");
+const input = $("input");
+const sendBtn = $("sendBtn");
+const welcome = $("welcome");
 
-// ==========================================
-// 2. SELECT HTML ELEMENTS (DOM)
-// ==========================================
-
-const questionInput = document.getElementById("researchQuestion");
-
-const startResearchBtn = document.getElementById("startResearchBtn");
-
-const newResearchBtn = document.getElementById("newResearchBtn");
-
-const researchStatus = document.getElementById("researchStatus");
-
-const statusText = document.getElementById("statusText");
-
-const statusMessage = document.getElementById("statusMessage");
-
-const progressBar = document.getElementById("progressBar");
-
-const humanReview = document.getElementById("humanReview");
-
-const reviewReport = document.getElementById("reviewReport");
-
-const feedbackInput = document.getElementById("feedback");
-
-const approveBtn = document.getElementById("approveBtn");
-
-const rejectBtn = document.getElementById("rejectBtn");
-
-const finalReport = document.getElementById("finalReport");
-
-const reportContent = document.getElementById("reportContent");
-
-const downloadReportBtn = document.getElementById("downloadReportBtn");
+let threadId = null;
+let mode = "new"; // new | chat | review
+let busy = false;
+let conversations = [];
 
 
-// ==========================================
-// 3. APPLICATION STATE
-// ==========================================
+// =====================================
+// 1. HELPERS
+// =====================================
 
-// Current LangGraph thread ID.
+function el(tag, cls, text) {
 
-let currentThreadId = null;
+    const node = document.createElement(tag);
 
-// Current research result.
+    if (cls) node.className = cls;
 
-let currentReport = null;
-
-// Current progress percentage.
-
-let currentProgress = 5;
-
-
-// ==========================================
-// 4. HELPER FUNCTIONS
-// ==========================================
-
-
-// Show an element.
-
-function showElement(element) {
-
-    element.classList.remove("hidden");
-
-}
-
-
-// Hide an element.
-
-function hideElement(element) {
-
-    element.classList.add("hidden");
-
-}
-
-
-// Display data safely as plain text.
-
-function displayData(element, data) {
-
-    if (typeof data === "string") {
-
-        element.textContent = data;
-
-    } else {
-
-        element.textContent = JSON.stringify(
-            data,
-            null,
-            2
-        );
-
+    if (text !== undefined) {
+        node.textContent = text;
     }
 
+    return node;
 }
 
 
-// Update research status and progress bar.
+function add(node) {
 
-function updateStatus(message, status, progress) {
+    feed.append(node);
 
-    showElement(researchStatus);
+    $("scroll").scrollTop = $("scroll").scrollHeight;
 
-    statusText.textContent = status;
+    return node;
+}
 
-    statusMessage.textContent = message;
 
-    const safeProgress = Math.max(
-        0,
-        Math.min(100, progress)
+// Render Markdown safely
+function markdown(text) {
+
+    const node = el("div", "answer");
+
+    node.innerHTML = DOMPurify.sanitize(
+        marked.parse(String(text ?? ""))
     );
 
-    progressBar.style.width = `${safeProgress}%`;
+    node.querySelectorAll("a").forEach((a) => {
+
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+
+    });
+
+    return node;
+}
+
+
+function addAnswer(text) {
+
+    add(markdown(text));
+
+    const copy = add(
+        el("button", "copy", "Copy")
+    );
+
+    copy.onclick = async () => {
+
+        await navigator.clipboard.writeText(text);
+
+        copy.textContent = "Copied";
+
+    };
+}
+
+
+function showError(message) {
+
+    add(
+        el("div", "card error", message)
+    );
 
 }
 
 
-// Convert node names into readable labels.
+function refreshControls(status) {
 
-function formatNodeName(nodeName) {
+    sendBtn.disabled = busy || mode === "review";
 
-    return nodeName
-        .replace(/_/g, " ")
-        .replace(/\b\w/g, char => char.toUpperCase());
+    input.disabled = mode === "review";
 
-}
+    sendBtn.textContent =
+        mode === "chat" ? "Send" : "Research";
 
+    input.placeholder =
+        mode === "review"
+            ? "Finish the review above to continue"
+            : mode === "chat"
+                ? "Ask a follow-up about this report"
+                : "Ask a research question";
 
-// Disable or enable buttons.
-
-function setLoading(button, loading, originalText) {
-
-    button.disabled = loading;
-
-    button.textContent = loading
-        ? "Please wait..."
-        : originalText;
-
-}
-
-
-// Reset the complete interface.
-
-function resetInterface() {
-
-    currentThreadId = null;
-
-    currentReport = null;
-
-    currentProgress = 5;
-
-    questionInput.value = "";
-
-    feedbackInput.value = "";
-
-    hideElement(researchStatus);
-
-    hideElement(humanReview);
-
-    hideElement(finalReport);
-
-    progressBar.style.width = "0%";
-
-    startResearchBtn.disabled = false;
-
-    startResearchBtn.textContent = "Start Research →";
-
-    approveBtn.disabled = false;
-
-    rejectBtn.disabled = false;
-
-    questionInput.focus();
+    $("status").textContent =
+        status ||
+        (mode === "review"
+            ? "Waiting for your review"
+            : "Ready");
 
 }
 
 
-// ==========================================
-// 5. STREAMING RESPONSE READER
-// ==========================================
+// =====================================
+// 2. NORMAL HTTP REQUEST
+// =====================================
 
-async function consumeStream(response) {
+async function request(path, body) {
 
-    // Check HTTP response.
+    const options = body !== undefined
+        ? {
+            method: "POST",
 
-    if (!response.ok) {
+            headers: {
+                "Content-Type": "application/json"
+            },
 
-        throw new Error(
-            `Backend error: ${response.status}`
-        );
-
-    }
-
-    if (!response.body) {
-
-        throw new Error(
-            "Streaming response body is unavailable."
-        );
-
-    }
-
-
-    // Create stream reader.
-
-    const reader = response.body.getReader();
-
-    const decoder = new TextDecoder();
-
-    let buffer = "";
-
-    let terminalEventReceived = false;
-
-
-    // --------------------------------------
-    // PROCESS ONE SERVER-SENT EVENT
-    // --------------------------------------
-
-    async function processEvent(eventBlock) {
-
-        const lines = eventBlock.split(/\r?\n/);
-
-        const dataLines = lines
-            .filter(line => line.startsWith("data:"))
-            .map(line => line.slice(5).trimStart());
-
-        // Ignore empty events.
-
-        if (dataLines.length === 0) {
-
-            return;
-
+            body: JSON.stringify(body)
         }
+        : {};
+
+    const res = await fetch(API + path, options);
+
+    if (!res.ok) {
+
+        const data = await res.json().catch(() => ({}));
+
+        throw new Error(
+            typeof data.detail === "string"
+                ? data.detail
+                : `Request failed (${res.status})`
+        );
+
+    }
+
+    return res;
+
+}
 
 
-        // Convert SSE data into JavaScript object.
+// =====================================
+// 3. LOCAL REVIEW STORAGE
+// =====================================
 
-        const jsonData = dataLines.join("\n");
+const store = {
 
-        let event;
+    get(id) {
 
         try {
 
-            event = JSON.parse(jsonData);
-
-        } catch (error) {
-
-            console.error("Invalid streaming event:", jsonData);
-
-            throw new Error(
-                "Received invalid data from the backend."
+            return JSON.parse(
+                localStorage.getItem("review:" + id)
             );
+
+        } catch {
+
+            return null;
 
         }
 
+    },
 
-        // ----------------------------------
-        // EVENT 1: AGENT PROGRESS
-        // ----------------------------------
 
-        if (event.type === "progress") {
+    set(id, value) {
 
-            currentProgress = Math.min(
-                currentProgress + 12,
-                85
+        try {
+
+            localStorage.setItem(
+                "review:" + id,
+                JSON.stringify(value)
             );
 
-            const nodeLabel = formatNodeName(
-                event.node || "Research Agent"
+        } catch {}
+
+    },
+
+
+    remove(id) {
+
+        try {
+
+            localStorage.removeItem(
+                "review:" + id
             );
 
-            updateStatus(
-                event.message || `${nodeLabel} completed.`,
-                nodeLabel,
-                currentProgress
+        } catch {}
+
+    }
+
+};
+
+
+// =====================================
+// 4. NORMAL GRAPH EXECUTION
+// =====================================
+
+async function runWorkflow(path, body) {
+
+    busy = true;
+
+    refreshControls("Researching...");
+
+    const trail = add(
+        el("ol", "trail")
+    );
+
+    const working = el(
+        "li",
+        "working",
+        "Waiting for research to finish..."
+    );
+
+    trail.append(working);
+
+    try {
+
+        const res = await request(path, body);
+
+        const data = await res.json();
+
+        // Human review required
+        if (data.status === "review") {
+
+            threadId = data.thread_id;
+
+            store.set(
+                threadId,
+                data.review
             );
 
-            console.log(
-                "LangGraph node completed:",
-                event.node,
-                event
-            );
+            showReview(data.review);
 
         }
 
+        // Research completed
+        else if (data.status === "completed") {
 
-        // ----------------------------------
-        // EVENT 2: HUMAN REVIEW
-        // ----------------------------------
+            threadId = data.thread_id;
 
-        else if (event.type === "review") {
+            store.remove(threadId);
 
-            terminalEventReceived = true;
-
-            currentThreadId = event.thread_id;
-
-            updateStatus(
-                "Research is waiting for your approval.",
-                "Review Required",
-                90
-            );
-
-            displayReview(event.review);
-
-            console.log(
-                "Human review required:",
-                event.review
-            );
-
-        }
-
-
-        // ----------------------------------
-        // EVENT 3: RESEARCH COMPLETED
-        // ----------------------------------
-
-        else if (event.type === "completed") {
-
-            terminalEventReceived = true;
-
-            currentThreadId = event.thread_id;
-
-            updateStatus(
-                "Research completed successfully!",
-                "Completed",
-                100
-            );
-
-            displayFinalReport(event.result);
-
-            console.log(
-                "Research completed:",
-                event.result
-            );
-
-        }
-
-
-        // ----------------------------------
-        // EVENT 4: BACKEND ERROR
-        // ----------------------------------
-
-        else if (event.type === "error") {
-
-            terminalEventReceived = true;
-
-            throw new Error(
-                event.message || "Unknown backend error."
-            );
+            showResult(data.result);
 
         }
 
         else {
 
-            console.warn(
-                "Unknown streaming event:",
-                event
-            );
-
-        }
-
-    }
-
-
-    // --------------------------------------
-    // READ STREAM CHUNKS
-    // --------------------------------------
-
-    try {
-
-        while (true) {
-
-            const { value, done } = await reader.read();
-
-            if (done) {
-
-                break;
-
-            }
-
-
-            // Decode incoming bytes into text.
-
-            buffer += decoder.decode(
-                value,
-                { stream: true }
-            );
-
-
-            // SSE events are separated by blank lines.
-
-            const events = buffer.split(/\r?\n\r?\n/);
-
-            // Keep incomplete event for next chunk.
-
-            buffer = events.pop();
-
-
-            // Process complete events.
-
-            for (const eventBlock of events) {
-
-                await processEvent(eventBlock);
-
-            }
-
-        }
-
-
-        // Flush remaining decoder bytes.
-
-        buffer += decoder.decode();
-
-
-        // Process the final buffered event.
-
-        if (buffer.trim()) {
-
-            await processEvent(buffer);
-
-        }
-
-
-        // Detect unexpected stream termination.
-
-        if (!terminalEventReceived) {
-
             throw new Error(
-                "The stream ended before research completed or requested human review."
+                "Unexpected response from backend."
             );
 
         }
 
-    }
+        return true;
 
-    finally {
+    } catch (err) {
 
-        reader.releaseLock();
+        showError(err.message);
 
-    }
+        return false;
 
-}
+    } finally {
 
+        working.remove();
 
-// ==========================================
-// 6. START RESEARCH
-// ==========================================
+        busy = false;
 
-async function startResearch() {
+        refreshControls();
 
-    const question = questionInput.value.trim();
-
-
-    // Validate question.
-
-    if (!question) {
-
-        alert("Please enter a research question.");
-
-        questionInput.focus();
-
-        return;
-
-    }
-
-
-    try {
-
-        // Reset previous research data.
-
-        currentThreadId = null;
-
-        currentReport = null;
-
-        currentProgress = 5;
-
-
-        // Disable button.
-
-        setLoading(
-            startResearchBtn,
-            true,
-            "Start Research →"
-        );
-
-
-        hideElement(humanReview);
-
-        hideElement(finalReport);
-
-
-        // Initial status.
-
-        updateStatus(
-            "Sending your question to the research agents...",
-            "Initializing",
-            5
-        );
-
-
-        // Send POST request to streaming endpoint.
-
-        const response = await fetch(
-            `${API_URL}/research/stream`,
-            {
-
-                method: "POST",
-
-                headers: {
-
-                    "Content-Type": "application/json",
-
-                    "Accept": "text/event-stream"
-
-                },
-
-                body: JSON.stringify({
-
-                    question: question
-
-                })
-
-            }
-        );
-
-
-        // Read streaming response.
-
-        await consumeStream(response);
-
-    }
-
-    catch (error) {
-
-        console.error(
-            "Research Error:",
-            error
-        );
-
-        updateStatus(
-            error.message,
-            "Research Failed",
-            currentProgress
-        );
-
-        alert(
-            "Unable to start research: " + error.message
-        );
-
-    }
-
-    finally {
-
-        setLoading(
-            startResearchBtn,
-            false,
-            "Start Research →"
-        );
+        // Refresh sidebar after research
+        loadHistory();
 
     }
 
 }
 
 
-// ==========================================
-// 7. DISPLAY HUMAN REVIEW
-// ==========================================
+// =====================================
+// 5. HUMAN REVIEW
+// =====================================
 
-function displayReview(reviewData) {
+function showReview(review) {
 
-    // Hide final report.
+    mode = "review";
 
-    hideElement(finalReport);
-
-
-    // Show human review section.
-
-    showElement(humanReview);
-
-
-    // Display review information safely.
-
-    displayData(
-        reviewReport,
-        reviewData
+    const card = el(
+        "div",
+        "card review"
     );
 
+    card.append(
+        el("h3", "", "Your review is needed")
+    );
 
-    // Clear previous feedback.
+    if (typeof review === "string") {
 
-    feedbackInput.value = "";
+        card.append(
+            markdown(review)
+        );
+
+    }
+
+    else if (review) {
+
+        for (const [key, value] of Object.entries(review)) {
+
+            const text =
+                typeof value === "string"
+                    ? value
+                    : "```json\n" +
+                      JSON.stringify(value, null, 2) +
+                      "\n```";
+
+            card.append(
+                el(
+                    "strong",
+                    "",
+                    key.replace(/_/g, " ")
+                ),
+
+                markdown(text)
+            );
+
+        }
+
+    }
+
+    const feedback = el("textarea");
+
+    feedback.placeholder =
+        "Feedback (required to request changes)";
+
+    const row = el("div", "row");
+
+    const approve = el(
+        "button",
+        "primary",
+        "Approve"
+    );
+
+    const reject = el(
+        "button",
+        "",
+        "Request changes"
+    );
+
+    row.append(approve, reject);
+
+    card.append(feedback, row);
+
+    add(card);
 
 
-    // Scroll to review section.
+    async function decide(approved) {
 
-    humanReview.scrollIntoView({
+        const note = feedback.value.trim();
 
-        behavior: "smooth",
+        if (busy) return;
 
-        block: "start"
+        if (!approved && !note) {
+            return feedback.focus();
+        }
+
+        approve.disabled = true;
+        reject.disabled = true;
+
+        mode = "new";
+
+        const ok = await runWorkflow(
+            "/review",
+            {
+                thread_id: threadId,
+                approved: approved,
+                feedback: note || null
+            }
+        );
+
+        if (!ok) {
+
+            mode = "review";
+
+            approve.disabled = false;
+            reject.disabled = false;
+
+            refreshControls();
+
+        }
+
+    }
+
+
+    approve.onclick = () => decide(true);
+
+    reject.onclick = () => decide(false);
+
+}
+
+
+// =====================================
+// 6. FINAL RESEARCH RESULT
+// =====================================
+
+function showResult(result) {
+
+    if (!result.final_report) {
+
+        mode = "new";
+
+        return showError(
+            "The research finished without a report. Try rephrasing your question."
+        );
+
+    }
+
+    mode = "chat";
+
+    const meta = el("div", "meta");
+
+    if (result.evidence_score != null) {
+
+        meta.append(
+            el(
+                "span",
+                "",
+                `Evidence score: ${result.evidence_score}`
+            )
+        );
+
+    }
+
+    if (result.citation_valid != null) {
+
+        meta.append(
+            el(
+                "span",
+                "",
+                result.citation_valid
+                    ? "Citations verified"
+                    : "Citations need checking"
+            )
+        );
+
+    }
+
+    if (meta.children.length) {
+        add(meta);
+    }
+
+    // Display final report
+    addAnswer(result.final_report);
+
+    // Display citation sources
+    const sources = Object.values(
+        result.citation_sources || {}
+    );
+
+    if (!sources.length) return;
+
+    const box = el("details", "card");
+
+    box.append(
+        el(
+            "summary",
+            "",
+            `Sources (${sources.length})`
+        )
+    );
+
+    const list = el("ol");
+
+    for (const source of sources) {
+
+        const url =
+            typeof source === "string"
+                ? source
+                : source?.url || source?.source || "";
+
+        const label =
+            source?.title ||
+            url ||
+            JSON.stringify(source);
+
+        const item = el("li");
+
+        if (/^https?:\/\//i.test(url)) {
+
+            const a = el("a", "", label);
+
+            a.href = url;
+
+            a.target = "_blank";
+
+            a.rel = "noopener noreferrer";
+
+            item.append(a);
+
+        }
+
+        else {
+
+            item.textContent = label;
+
+        }
+
+        list.append(item);
+
+    }
+
+    box.append(list);
+
+    add(box);
+
+}
+
+
+// =====================================
+// 7. CONTINUOUS AI CONVERSATION
+// =====================================
+
+async function sendChat(message) {
+
+    busy = true;
+
+    refreshControls("Thinking...");
+
+    const bubble = add(
+        el("div", "user", message)
+    );
+
+    try {
+
+        const res = await request(
+            "/chat",
+            {
+                thread_id: threadId,
+                message: message
+            }
+        );
+
+        const data = await res.json();
+
+        addAnswer(data.answer);
+
+    }
+
+    catch (err) {
+
+        bubble.remove();
+
+        input.value = message;
+
+        showError(err.message);
+
+    }
+
+    finally {
+
+        busy = false;
+
+        refreshControls();
+
+        loadHistory();
+
+    }
+
+}
+
+
+// =====================================
+// 8. CONVERSATION HISTORY
+// =====================================
+
+async function loadHistory() {
+
+    try {
+
+        const res = await request(
+            "/conversations"
+        );
+
+        const data = await res.json();
+
+        // Backend returns conversations array
+        conversations = Array.isArray(data.conversations)
+            ? data.conversations
+            : [];
+
+        // Normalize backend fields
+        conversations = conversations.map((c) => ({
+
+            ...c,
+
+            // Backend may return question or title
+            title: c.question || c.title || "New research",
+
+            thread_id: c.thread_id
+
+        }));
+
+        renderHistory();
+
+    }
+
+    catch (err) {
+
+        console.error(
+            "History loading failed:",
+            err
+        );
+
+        $("history").replaceChildren(
+            el(
+                "p",
+                "",
+                "Can't reach the server. Start the backend, then reload."
+            )
+        );
+
+    }
+
+}
+
+
+// =====================================
+// 9. RENDER HISTORY IN SIDEBAR
+// =====================================
+
+function renderHistory() {
+
+    const query = $("filter").value
+        .trim()
+        .toLowerCase();
+
+    const items = conversations.filter((c) => {
+
+        return String(c.title)
+            .toLowerCase()
+            .includes(query);
 
     });
 
-}
+    $("history").replaceChildren(
 
+        ...items.map((c) => {
 
-// ==========================================
-// 8. SUBMIT HUMAN REVIEW
-// ==========================================
+            const button = el(
+                "button",
 
-async function submitReview(approved) {
+                c.thread_id === threadId
+                    ? "active"
+                    : "",
 
-    // Check active thread.
+                c.title
+            );
 
-    if (!currentThreadId) {
+            button.title = c.title;
 
-        alert("No active research thread found.");
+            button.onclick = () => {
 
-        return;
+                openConversation(c.thread_id);
+
+            };
+
+            return button;
+
+        })
+
+    );
+
+    if (!items.length) {
+
+        $("history").append(
+            el(
+                "p",
+                "",
+                query
+                    ? "No matching research found."
+                    : "No research found."
+            )
+        );
 
     }
 
+}
 
-    const feedback = feedbackInput.value.trim();
 
-    const button = approved
-        ? approveBtn
-        : rejectBtn;
+// =====================================
+// 10. OPEN EXISTING CONVERSATION
+// =====================================
 
-    const originalText = approved
-        ? "Approve Research"
-        : "Request Revision";
+async function openConversation(id) {
 
+    if (busy) return;
+
+    busy = true;
+
+    refreshControls("Loading conversation...");
 
     try {
 
-        // Prevent duplicate review submissions.
-
-        approveBtn.disabled = true;
-
-        rejectBtn.disabled = true;
-
-
-        updateStatus(
-
-            approved
-                ? "Resuming research after approval..."
-                : "Sending feedback to research agents...",
-
-            "Resuming Workflow",
-
-            90
-
+        const res = await request(
+            "/conversations/" + encodeURIComponent(id)
         );
 
+        const data = await res.json();
 
-        currentProgress = 90;
+        threadId = id;
 
+        feed.replaceChildren();
 
-        // Send review decision to FastAPI.
+        // Restore previous messages
+        for (const m of data.messages || []) {
 
-        const response = await fetch(
-            `${API_URL}/review/stream`,
-            {
+            if (m.role === "human") {
 
-                method: "POST",
-
-                headers: {
-
-                    "Content-Type": "application/json",
-
-                    "Accept": "text/event-stream"
-
-                },
-
-                body: JSON.stringify({
-
-                    thread_id: currentThreadId,
-
-                    approved: approved,
-
-                    feedback: feedback
-
-                })
+                add(
+                    el("div", "user", m.content)
+                );
 
             }
-        );
 
+            else if (m.role === "ai") {
 
-        // Read streaming response.
+                addAnswer(m.content);
 
-        await consumeStream(response);
+            }
 
-    }
+        }
 
-    catch (error) {
+        // Restore pending human review
+        const pending = store.get(id);
 
-        console.error(
-            "Review Error:",
-            error
-        );
+        if (pending) {
 
-        updateStatus(
-            error.message,
-            "Review Failed",
-            currentProgress
-        );
+            showReview(pending);
 
-        alert(
-            "Unable to submit review: " + error.message
-        );
+        }
 
-    }
-
-    finally {
-
-        approveBtn.disabled = false;
-
-        rejectBtn.disabled = false;
-
-        approveBtn.textContent = "Approve Research";
-
-        rejectBtn.textContent = "Request Revision";
-
-    }
-
-}
-
-
-// ==========================================
-// 9. DISPLAY FINAL REPORT
-// ==========================================
-
-function displayFinalReport(result) {
-
-    // Store final research result.
-
-    currentReport = result;
-
-
-    // Hide human review.
-
-    hideElement(humanReview);
-
-
-    // Show final report.
-
-    showElement(finalReport);
-
-
-    // Extract Markdown report.
-
-    const markdown = result?.final_report;
-
-
-    if (typeof markdown === "string" && markdown.length > 0) {
-
-        // Check whether Markdown libraries are loaded.
-
-        if (
-            typeof marked !== "undefined" &&
-            typeof DOMPurify !== "undefined"
+        else if (
+            (data.messages || []).some(
+                (m) => m.role === "ai"
+            )
         ) {
 
-            // Convert Markdown into HTML.
-
-            const html = marked.parse(markdown);
-
-
-            // Sanitize HTML before displaying.
-
-            reportContent.innerHTML = DOMPurify.sanitize(html);
+            mode = "chat";
 
         }
 
         else {
 
-            // Safe fallback if libraries are unavailable.
+            mode = "new";
 
-            reportContent.textContent = markdown;
-
-            console.warn(
-                "Marked.js or DOMPurify is not loaded."
+            showError(
+                "This conversation does not contain an AI response yet."
             );
 
         }
 
     }
 
-    else {
+    catch (err) {
 
-        // Fallback to structured report if Markdown is missing.
-
-        const structuredReport = result?.structured_report;
-
-        if (structuredReport) {
-
-            displayData(
-                reportContent,
-                structuredReport
-            );
-
-        }
-
-        else {
-
-            displayData(
-                reportContent,
-                result
-            );
-
-        }
+        showError(err.message);
 
     }
 
+    finally {
 
-    // Update status.
+        busy = false;
 
-    updateStatus(
-        "Your research report is ready.",
-        "Completed",
-        100
-    );
+        refreshControls();
 
+        renderHistory();
 
-    // Scroll to report.
+        $("sidebar").classList.remove("open");
 
-    finalReport.scrollIntoView({
-
-        behavior: "smooth",
-
-        block: "start"
-
-    });
+    }
 
 }
 
 
-// ==========================================
-// 10. DOWNLOAD RESEARCH REPORT
-// ==========================================
+// =====================================
+// 11. FRONTEND EVENTS
+// =====================================
 
-function downloadReport() {
 
-    if (!currentReport) {
+// Submit research or follow-up chat
 
-        alert("No research report available.");
+$("composer").onsubmit = (e) => {
 
+    e.preventDefault();
+
+    const text = input.value.trim();
+
+    if (!text || busy || mode === "review") {
         return;
+    }
+
+    input.value = "";
+
+    input.style.height = "auto";
+
+
+    // Existing conversation
+    if (mode === "chat") {
+
+        return sendChat(text);
 
     }
 
 
-    // Convert report into JSON.
+    // New research conversation
+    threadId = null;
 
-    const reportJSON = JSON.stringify(
+    mode = "new";
 
-        currentReport,
+    feed.replaceChildren();
 
-        null,
-
-        2
-
+    add(
+        el("div", "user", text)
     );
 
-
-    // Create downloadable Blob.
-
-    const blob = new Blob(
-
-        [reportJSON],
-
+    runWorkflow(
+        "/research",
         {
-
-            type: "application/json"
-
+            question: text
         }
-
     );
 
-
-    // Generate temporary URL.
-
-    const url = URL.createObjectURL(blob);
+};
 
 
-    // Create download link.
+// =====================================
+// 12. ENTER TO SEND
+// =====================================
 
-    const link = document.createElement("a");
+input.onkeydown = (e) => {
 
-    link.href = url;
+    if (
+        e.key === "Enter" &&
+        !e.shiftKey &&
+        !e.isComposing
+    ) {
 
-    link.download = "research_report.json";
+        e.preventDefault();
 
+        $("composer").requestSubmit();
 
-    // Trigger download.
+    }
 
-    document.body.appendChild(link);
-
-    link.click();
-
-    link.remove();
-
-
-    // Clean up URL.
-
-    setTimeout(() => {
-
-        URL.revokeObjectURL(url);
-
-    }, 1000);
-
-}
+};
 
 
-// ==========================================
-// 11. EVENT LISTENERS
-// ==========================================
+// =====================================
+// 13. AUTO RESIZE TEXTAREA
+// =====================================
+
+input.oninput = () => {
+
+    input.style.height = "auto";
+
+    input.style.height =
+        input.scrollHeight + 2 + "px";
+
+};
 
 
-// Start research.
+// =====================================
+// 14. EXAMPLE QUESTIONS
+// =====================================
 
-startResearchBtn.addEventListener(
-    "click",
-    startResearch
-);
+$("examples").onclick = (e) => {
 
+    if (e.target.tagName !== "BUTTON") {
+        return;
+    }
 
-// Approve research.
+    input.value = e.target.textContent;
 
-approveBtn.addEventListener(
+    $("composer").requestSubmit();
 
-    "click",
-
-    () => submitReview(true)
-
-);
+};
 
 
-// Reject research / request revision.
+// =====================================
+// 15. NEW RESEARCH BUTTON
+// =====================================
 
-rejectBtn.addEventListener(
+$("newBtn").onclick = () => {
 
-    "click",
+    if (busy) return;
 
-    () => submitReview(false)
+    threadId = null;
 
-);
+    mode = "new";
+
+    feed.replaceChildren(welcome);
+
+    refreshControls();
+
+    renderHistory();
+
+    $("sidebar").classList.remove("open");
+
+    input.focus();
+
+};
 
 
-// Download report.
+// =====================================
+// 16. SEARCH HISTORY
+// =====================================
 
-downloadReportBtn.addEventListener(
-
-    "click",
-
-    downloadReport
-
-);
+$("filter").oninput = renderHistory;
 
 
-// Start new research.
+// =====================================
+// 17. MOBILE SIDEBAR
+// =====================================
 
-newResearchBtn.addEventListener(
+$("menuBtn").onclick = () => {
 
-    "click",
+    $("sidebar").classList.toggle("open");
 
-    resetInterface
+};
 
-);
+
+// =====================================
+// 18. INITIALIZATION
+// =====================================
+
+refreshControls();
+
+loadHistory();

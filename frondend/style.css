@@ -1,516 +1,80 @@
-
-/* =========================================
-   1. GLOBAL STYLING
-========================================= */
-
-* {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
+:root {
+  color-scheme: light;
+  --bg: #f5f8f6; --surface: #fff; --ink: #14201d; --muted: #5c6b66;
+  --line: #d8e2de; --spruce: #10342e; --gold: #f2b824; --bad: #b3362d;
 }
-
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0f1c19; --surface: #172824; --ink: #e8f0ed; --muted: #9db0aa;
+    --line: #2b423c; --spruce: #0a1412; --bad: #ff8a80;
+  }
+}
+* { box-sizing: border-box; margin: 0; }
 body {
-    font-family: 'Segoe UI', Arial, sans-serif;
-    background: #0b1120;
-    color: #e5e7eb;
-    min-height: 100vh;
+  display: flex; height: 100dvh; overflow: hidden;
+  background: var(--bg); color: var(--ink);
+  font: 16px/1.55 "Bricolage Grotesque", system-ui, sans-serif;
 }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 9px 16px; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.primary { background: var(--gold); border-color: var(--gold); color: #1d1600; font-weight: 600; }
 
+aside { width: 280px; flex-shrink: 0; display: flex; flex-direction: column; gap: 12px; padding: 20px 14px; background: var(--spruce); color: #e8f0ed; }
+.brand { font-size: 1.15rem; font-weight: 700; padding: 0 6px 8px; }
+aside input { background: #ffffff14; color: #fff; border: 0; border-radius: 8px; padding: 8px 12px; }
+#history { overflow-y: auto; flex: 1; }
+#history button { display: block; width: 100%; text-align: left; background: none; border: 0; color: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#history button:hover, #history button.active { background: #ffffff1a; }
+#history p { padding: 8px; opacity: .7; font-size: .9rem; }
 
-/* =========================================
-   2. MAIN APPLICATION LAYOUT
-========================================= */
+main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+header { display: flex; gap: 12px; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
+#menuBtn { display: none; }
+#scroll { flex: 1; overflow-y: auto; padding: 24px 20px; }
+#feed { max-width: 780px; margin: auto; display: flex; flex-direction: column; gap: 20px; }
 
-.app-container {
-    display: flex;
-    min-height: 100vh;
+#welcome { padding-top: 9vh; }
+h1 { font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.05; letter-spacing: -.02em; margin-bottom: 14px; }
+#welcome p { color: var(--muted); max-width: 52ch; }
+#examples { display: grid; gap: 8px; margin-top: 28px; justify-items: start; }
+#examples button { text-align: left; }
+
+.user { align-self: flex-end; max-width: 85%; background: var(--spruce); color: #fff; padding: 11px 16px; border-radius: 16px 16px 3px 16px; white-space: pre-wrap; }
+.answer { font-family: "Source Serif 4", Georgia, serif; font-size: 1.08rem; line-height: 1.7; overflow-wrap: anywhere; }
+.answer > * + * { margin-top: .8em; }
+.answer h1, .answer h2, .answer h3 { font-family: "Bricolage Grotesque", sans-serif; font-size: 1.35rem; line-height: 1.3; margin-top: 1.4em; }
+.answer a { color: inherit; text-decoration-color: var(--gold); text-decoration-thickness: 2px; }
+.answer pre, .answer table { display: block; overflow-x: auto; }
+.answer pre { background: var(--surface); padding: 12px; border-radius: 8px; font-size: .85rem; }
+.answer td, .answer th { border: 1px solid var(--line); padding: 6px 10px; }
+.copy { font-size: .8rem; padding: 4px 10px; align-self: flex-start; margin-top: -10px; }
+
+.trail { list-style: none; padding: 0; }
+.trail li { position: relative; padding: 0 0 14px 28px; }
+.trail li::before { content: ""; position: absolute; left: 3px; top: 7px; width: 11px; height: 11px; border-radius: 50%; background: var(--gold); }
+.trail li:not(:last-child)::after { content: ""; position: absolute; left: 8px; top: 20px; bottom: 0; width: 1px; background: var(--line); }
+.trail li.working { color: var(--muted); }
+.trail li.working::before { animation: pulse 1s infinite alternate; }
+@keyframes pulse { to { opacity: .2; } }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+.review { border: 2px solid var(--gold); }
+.review textarea { width: 100%; min-height: 70px; margin: 12px 0; padding: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.review .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.meta { display: flex; gap: 10px; flex-wrap: wrap; font-size: .9rem; margin-bottom: 8px; }
+.meta span { border: 1px solid var(--line); border-radius: 99px; padding: 3px 12px; }
+.card ol { padding-left: 20px; margin-top: 8px; overflow-wrap: anywhere; }
+.error { color: var(--bad); border-color: var(--bad); }
+
+#composer { display: flex; gap: 10px; align-items: flex-end; width: min(820px, 100%); margin: auto; padding: 12px 20px 20px; }
+#input { flex: 1; resize: none; max-height: 160px; padding: 11px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+
+@media (max-width: 760px) {
+  aside { position: fixed; inset: 0 auto 0 0; z-index: 5; transform: translateX(-100%); visibility: hidden; }
+  aside.open { transform: none; visibility: visible; }
+  #menuBtn { display: block; }
 }
-
-
-/* =========================================
-   3. SIDEBAR
-========================================= */
-
-.sidebar {
-    width: 260px;
-    background: #111827;
-    border-right: 1px solid #263244;
-
-    padding: 25px 20px;
-
-    display: flex;
-    flex-direction: column;
-}
-
-.logo h2 {
-    font-size: 20px;
-    color: #a78bfa;
-    margin-bottom: 35px;
-}
-
-
-/* New Research Button */
-
-#newResearchBtn {
-    background: #7c3aed;
-    color: white;
-
-    border: none;
-    border-radius: 9px;
-
-    padding: 12px;
-
-    font-size: 14px;
-    font-weight: 600;
-
-    cursor: pointer;
-
-    transition: 0.3s;
-}
-
-#newResearchBtn:hover {
-    background: #6d28d9;
-    transform: translateY(-2px);
-}
-
-
-/* Sidebar History */
-
-.sidebar-section {
-    margin-top: 40px;
-}
-
-.sidebar-section h3 {
-    font-size: 13px;
-    color: #9ca3af;
-
-    margin-bottom: 15px;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-}
-
-.sidebar-section ul {
-    list-style: none;
-}
-
-.sidebar-section li {
-    color: #9ca3af;
-    font-size: 13px;
-    padding: 10px;
-    border-radius: 7px;
-}
-
-
-/* Sidebar Footer */
-
-.sidebar-footer {
-    margin-top: auto;
-
-    border-top: 1px solid #263244;
-
-    padding-top: 20px;
-
-    font-size: 12px;
-    color: #9ca3af;
-}
-
-.sidebar-footer span {
-    color: #a78bfa;
-}
-
-
-/* =========================================
-   4. MAIN CONTENT
-========================================= */
-
-.main-content {
-    flex: 1;
-
-    padding: 40px;
-
-    max-width: 1500px;
-    margin: 0 auto;
-}
-
-
-/* =========================================
-   5. HEADER
-========================================= */
-
-.header {
-    margin-bottom: 60px;
-}
-
-.header h1 {
-    font-size: 30px;
-    font-weight: 700;
-
-    color: #f9fafb;
-
-    margin-bottom: 10px;
-}
-
-.header p {
-    color: #9ca3af;
-    font-size: 15px;
-}
-
-
-/* =========================================
-   6. RESEARCH INPUT SECTION
-========================================= */
-
-.research-section {
-    max-width: 850px;
-    margin: 0 auto;
-}
-
-.research-section h2 {
-    font-size: 24px;
-    margin-bottom: 10px;
-    text-align: center;
-}
-
-.research-section p {
-    color: #9ca3af;
-    text-align: center;
-    margin-bottom: 30px;
-}
-
-
-/* Input Container */
-
-.research-input {
-    background: #151f32;
-
-    border: 1px solid #334155;
-    border-radius: 15px;
-
-    padding: 20px;
-
-    transition: 0.3s;
-}
-
-.research-input:focus-within {
-    border-color: #8b5cf6;
-    box-shadow: 0 0 15px rgba(139, 92, 246, 0.12);
-}
-
-
-/* Research Textarea */
-
-.research-input textarea {
-    width: 100%;
-    height: 140px;
-
-    background: transparent;
-
-    border: none;
-    outline: none;
-
-    resize: vertical;
-
-    color: #f9fafb;
-
-    font-size: 15px;
-    font-family: inherit;
-
-    line-height: 1.6;
-}
-
-.research-input textarea::placeholder {
-    color: #64748b;
-}
-
-
-/* Start Research Button */
-
-#startResearchBtn {
-    display: block;
-    margin-left: auto;
-
-    background: linear-gradient(
-        135deg,
-        #7c3aed,
-        #4f46e5
-    );
-
-    color: white;
-
-    border: none;
-    border-radius: 9px;
-
-    padding: 12px 22px;
-
-    font-size: 14px;
-    font-weight: 600;
-
-    cursor: pointer;
-
-    transition: 0.3s;
-}
-
-#startResearchBtn:hover {
-    transform: translateY(-2px);
-
-    box-shadow: 0 5px 20px rgba(124, 58, 237, 0.3);
-}
-
-
-/* =========================================
-   7. COMMON SECTION STYLING
-========================================= */
-
-.research-status,
-.human-review,
-.final-report {
-
-    max-width: 950px;
-
-    margin: 40px auto;
-
-    background: #151f32;
-
-    border: 1px solid #334155;
-    border-radius: 14px;
-
-    padding: 25px;
-}
-
-.research-status h2,
-.human-review h2,
-.final-report h2 {
-    font-size: 21px;
-    margin-bottom: 20px;
-}
-
-
-/* =========================================
-   8. RESEARCH STATUS
-========================================= */
-
-.status-item {
-    display: flex;
-    justify-content: space-between;
-
-    color: #9ca3af;
-
-    margin-bottom: 15px;
-}
-
-#statusText {
-    color: #a78bfa;
-    font-weight: 600;
-}
-
-
-/* Progress Bar */
-
-.progress-container {
-    width: 100%;
-    height: 8px;
-
-    background: #263244;
-
-    border-radius: 20px;
-    overflow: hidden;
-
-    margin-bottom: 15px;
-}
-
-#progressBar {
-    width: 0%;
-    height: 100%;
-
-    background: linear-gradient(
-        90deg,
-        #7c3aed,
-        #3b82f6
-    );
-
-    border-radius: 20px;
-
-    transition: width 0.5s ease;
-}
-
-#statusMessage {
-    color: #9ca3af;
-    font-size: 13px;
-}
-
-
-/* =========================================
-   9. HUMAN REVIEW
-========================================= */
-
-.human-review p {
-    color: #9ca3af;
-    margin-bottom: 20px;
-}
-
-.human-review label {
-    display: block;
-    margin: 20px 0 10px;
-    font-size: 14px;
-    font-weight: 600;
-}
-
-.human-review textarea {
-    width: 100%;
-    min-height: 110px;
-
-    background: #0b1120;
-
-    border: 1px solid #334155;
-    border-radius: 9px;
-
-    padding: 15px;
-
-    color: white;
-
-    outline: none;
-    resize: vertical;
-
-    font-family: inherit;
-    font-size: 14px;
-}
-
-.human-review textarea:focus {
-    border-color: #8b5cf6;
-}
-
-
-/* Review Buttons */
-
-.review-buttons {
-    display: flex;
-    gap: 15px;
-
-    margin-top: 20px;
-}
-
-.review-buttons button {
-    padding: 12px 20px;
-
-    border: none;
-    border-radius: 8px;
-
-    color: white;
-
-    font-weight: 600;
-    cursor: pointer;
-
-    transition: 0.3s;
-}
-
-#approveBtn {
-    background: #059669;
-}
-
-#approveBtn:hover {
-    background: #047857;
-}
-
-#rejectBtn {
-    background: #dc2626;
-}
-
-#rejectBtn:hover {
-    background: #b91c1c;
-}
-
-
-/* =========================================
-   10. FINAL REPORT
-========================================= */
-
-.report-content {
-    background: #0b1120;
-
-    border: 1px solid #263244;
-    border-radius: 10px;
-
-    padding: 25px;
-
-    color: #d1d5db;
-
-    line-height: 1.8;
-
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
-
-    margin-bottom: 20px;
-}
-
-#downloadReportBtn {
-    background: #4f46e5;
-
-    color: white;
-
-    border: none;
-    border-radius: 8px;
-
-    padding: 12px 20px;
-
-    cursor: pointer;
-    font-weight: 600;
-}
-
-#downloadReportBtn:hover {
-    background: #4338ca;
-}
-
-
-/* =========================================
-   11. HIDDEN ELEMENTS
-========================================= */
-
-.hidden {
-    display: none !important;
-}
-
-
-/* =========================================
-   12. RESPONSIVE DESIGN
-========================================= */
-
-@media (max-width: 768px) {
-
-    .app-container {
-        flex-direction: column;
-    }
-
-    .sidebar {
-        width: 100%;
-        padding: 18px;
-    }
-
-    .logo h2 {
-        margin-bottom: 20px;
-    }
-
-    .sidebar-section {
-        display: none;
-    }
-
-    .main-content {
-        padding: 25px 15px;
-    }
-
-    .header {
-        margin-bottom: 40px;
-    }
-
-    .header h1 {
-        font-size: 24px;
-    }
-
-    .research-section h2 {
-        font-size: 20px;
-    }
-
-    .review-buttons {
-        flex-direction: column;
-    }
-
-}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
